@@ -55,10 +55,40 @@ const update = async (req, res) => {
   try {
     const { id } = req.params;
     const { password } = req.body;
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    // Tenants can only update their own account
+    if (isTenant && String(req.user.id) !== String(id)) {
+      return res.status(403).json({ message: "Forbidden. You can only update your own account." });
+    }
 
     const allowedFields = ['name', 'email', 'phone', 'manager_id', 'avatar_url', 'status'];
-    const fields = {};
 
+    // Tenants cannot change their own status or role
+    if (isTenant) {
+      const tenantAllowed = ['name', 'email', 'phone'];
+      const fields = {};
+      tenantAllowed.forEach(field => {
+        if (req.body.hasOwnProperty(field)) {
+          fields[field] = req.body[field];
+        }
+      });
+
+      if (password) {
+        fields.password = await bcrypt.hash(password, 10);
+      }
+
+      if (Object.keys(fields).length > 0) {
+        const keys = Object.keys(fields).map(k => `${k} = ?`).join(', ');
+        const values = [...Object.values(fields), id];
+        await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
+      }
+
+      return res.json({ message: "User updated successfully" });
+    }
+
+    // Admin/Manager full update
+    const fields = {};
     allowedFields.forEach(field => {
       if (req.body.hasOwnProperty(field)) {
         fields[field] = req.body[field];

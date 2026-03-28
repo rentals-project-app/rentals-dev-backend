@@ -3,15 +3,25 @@ const { logError } = require("../config/services");
 
 const getAll = async (req, res) => {
   try {
-    const [list] = await db.query(`
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    let query = `
       SELECT i.*, 
              u.name as tenant_name, r.room_number, b.name as building_name
       FROM invoices i
       JOIN users u ON i.tenant_id = u.id
       JOIN rooms r ON i.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
-      ORDER BY i.year DESC, i.month DESC, i.id DESC
-    `);
+    `;
+    const params = [];
+
+    if (isTenant) {
+      query += " WHERE i.tenant_id = ?";
+      params.push(req.user.id);
+    }
+
+    query += " ORDER BY i.year DESC, i.month DESC, i.id DESC";
+
+    const [list] = await db.query(query, params);
     res.json({ list });
   } catch (err) { logError("invoice.getAll", err.message, res); }
 };
@@ -29,6 +39,15 @@ const create = async (req, res) => {
 
 const updateStatus = async (req, res) => {
   try {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[invoice]] = await db.query("SELECT tenant_id FROM invoices WHERE id = ?", [req.params.id]);
+      if (!invoice || invoice.tenant_id !== req.user.id) {
+        return res.status(403).json({ message: "Forbidden. You can only update your own invoices." });
+      }
+    }
+
     const { status } = req.body;
     await db.query("UPDATE invoices SET status = ? WHERE id = ?", [status, req.params.id]);
     res.json({ message: "Invoice status updated" });
@@ -37,6 +56,15 @@ const updateStatus = async (req, res) => {
 
 const remove = async (req, res) => {
   try {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[invoice]] = await db.query("SELECT tenant_id FROM invoices WHERE id = ?", [req.params.id]);
+      if (!invoice || invoice.tenant_id !== req.user.id) {
+        return res.status(403).json({ message: "Forbidden. You can only delete your own invoices." });
+      }
+    }
+
     await db.query("DELETE FROM invoices WHERE id = ?", [req.params.id]);
     res.json({ message: "Invoice deleted" });
   } catch (err) { logError("invoice.remove", err.message, res); }

@@ -3,7 +3,8 @@ const { logError, createNotification, notifyAction } = require("../config/servic
 
 const getAll = async (req, res) => {
   try {
-    const [list] = await db.query(`
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    let query = `
       SELECT t.*, 
              u.name as tenant_name, u.email as tenant_email, u.phone as tenant_phone,
              r.room_number, b.name as building_name
@@ -11,8 +12,17 @@ const getAll = async (req, res) => {
       JOIN users u ON t.tenant_id = u.id
       JOIN rooms r ON t.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
-      ORDER BY t.id DESC
-    `);
+    `;
+    const params = [];
+
+    if (isTenant) {
+      query += " WHERE t.tenant_id = ?";
+      params.push(req.user.id);
+    }
+
+    query += " ORDER BY t.id DESC";
+
+    const [list] = await db.query(query, params);
     res.json({ list });
   } catch (err) { logError("tenancy.getAll", err.message, res); }
 };
@@ -47,6 +57,15 @@ const create = async (req, res) => {
 
 const update = async (req, res) => {
   try {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[tenancy]] = await db.query("SELECT tenant_id FROM tenancies WHERE id = ?", [req.params.id]);
+      if (!tenancy || tenancy.tenant_id !== req.user.id) {
+        return res.status(403).json({ message: "Forbidden. You can only update your own tenancies." });
+      }
+    }
+
     const { start_date, end_date, deposit, status } = req.body;
     await db.query(
       "UPDATE tenancies SET start_date=?, end_date=?, deposit=?, status=? WHERE id=?",
@@ -60,10 +79,21 @@ const remove = async (req, res) => {
   const connection = await db.getConnection();
   await connection.beginTransaction();
   try {
-    const [[tenancy]] = await connection.query("SELECT room_id FROM tenancies WHERE id = ?", [req.params.id]);
-    if (tenancy) {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[tenancy]] = await connection.query("SELECT tenant_id FROM tenancies WHERE id = ?", [req.params.id]);
+      if (!tenancy || tenancy.tenant_id !== req.user.id) {
+        await connection.rollback();
+        connection.release();
+        return res.status(403).json({ message: "Forbidden. You can only delete your own tenancies." });
+      }
+    }
+
+    const [[tenancyRoom]] = await connection.query("SELECT room_id FROM tenancies WHERE id = ?", [req.params.id]);
+    if (tenancyRoom) {
       // Set room back to available
-      await connection.query("UPDATE rooms SET status = 'available' WHERE id = ?", [tenancy.room_id]);
+      await connection.query("UPDATE rooms SET status = 'available' WHERE id = ?", [tenancyRoom.room_id]);
     }
     await connection.query("DELETE FROM tenancies WHERE id = ?", [req.params.id]);
     await connection.commit();

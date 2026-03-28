@@ -3,26 +3,46 @@ const { logError, createNotification, notifyAction } = require("../config/servic
 
 const getAll = async (req, res) => {
   try {
-    const [list] = await db.query(`
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    let query = `
       SELECT b.*, r.room_number as room, u.name as user_name
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       LEFT JOIN users u ON b.user_id = u.id
-      ORDER BY b.id DESC
-    `);
+    `;
+    const params = [];
+
+    if (isTenant) {
+      query += " WHERE b.user_id = ?";
+      params.push(req.user.id);
+    }
+
+    query += " ORDER BY b.id DESC";
+
+    const [list] = await db.query(query, params);
     res.json({ list });
   } catch (err) { logError("booking.getAll", err.message, res); }
 };
 
 const getById = async (req, res) => {
   try {
-    const [[item]] = await db.query(`
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    let query = `
       SELECT b.*, r.room_number, r.image, bu.name as building_name, bu.address as building_address
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       LEFT JOIN buildings bu ON r.building_id = bu.id
       WHERE b.id = ?
-    `, [req.params.id]);
+    `;
+    const params = [req.params.id];
+
+    if (isTenant) {
+      query += " AND b.user_id = ?";
+      params.push(req.user.id);
+    }
+
+    const [[item]] = await db.query(query, params);
+    if (!item) return res.status(404).json({ message: "Booking not found" });
     res.json({ item });
   } catch (err) { logError("booking.getById", err.message, res); }
 };
@@ -41,7 +61,10 @@ const create = async (req, res) => {
         guests
     } = req.body;
 
-    if (!room_id || (!user_id && !guest_name)) {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const finalUserId = isTenant ? req.user.id : (user_id || null);
+
+    if (!room_id && !finalUserId && !guest_name) {
         return res.status(400).json({ message: "Room and guest info required" });
     }
 
@@ -49,7 +72,7 @@ const create = async (req, res) => {
       `INSERT INTO bookings 
       (room_id, user_id, guest_name, guest_email, guest_phone, check_in_date, check_out_date, total_price, guests, status) 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-      [room_id, user_id || null, guest_name || null, guest_email || null, guest_phone || null, check_in_date, check_out_date, total_price || 0, guests || 1]
+      [room_id, finalUserId, isTenant ? (req.user.name || null) : (guest_name || null), isTenant ? (req.user.email || null) : (guest_email || null), guest_phone || null, check_in_date, check_out_date, total_price || 0, guests || 1]
     );
 
     // Initial Tracking Log
@@ -58,7 +81,7 @@ const create = async (req, res) => {
       [result.insertId]
     );
 
-    await notifyAction(req, 'create', 'Booking', { id: result.insertId, name: guest_name || `User ${user_id}`, targetUserId: user_id });
+    await notifyAction(req, 'create', 'Booking', { id: result.insertId, name: isTenant ? req.user.name : (guest_name || `User ${finalUserId}`), targetUserId: finalUserId });
 
     res.json({ message: "Booking created", id: result.insertId });
   } catch (err) { logError("booking.create", err.message, res); }
@@ -66,6 +89,15 @@ const create = async (req, res) => {
 
 const update = async (req, res) => {
   try {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[booking]] = await db.query("SELECT user_id FROM bookings WHERE id = ?", [req.params.id]);
+      if (!booking || booking.user_id !== req.user.id) {
+        return res.status(403).json({ message: "Forbidden. You can only update your own bookings." });
+      }
+    }
+
     const { 
         room_id, 
         user_id, 
@@ -94,7 +126,16 @@ const updateStatus = async (req, res) => {
     try {
         const { status } = req.body;
         if (!status) return res.status(400).json({ message: "Status required" });
-        
+
+        const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+        if (isTenant) {
+          const [[booking]] = await db.query("SELECT user_id FROM bookings WHERE id = ?", [req.params.id]);
+          if (!booking || booking.user_id !== req.user.id) {
+            return res.status(403).json({ message: "Forbidden. You can only update your own bookings." });
+          }
+        }
+
         await db.query("UPDATE bookings SET status = ? WHERE id = ?", [status, req.params.id]);
 
         // Add Tracking Log
@@ -117,6 +158,15 @@ const updateStatus = async (req, res) => {
 
 const remove = async (req, res) => {
   try {
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    if (isTenant) {
+      const [[booking]] = await db.query("SELECT user_id FROM bookings WHERE id = ?", [req.params.id]);
+      if (!booking || booking.user_id !== req.user.id) {
+        return res.status(403).json({ message: "Forbidden. You can only delete your own bookings." });
+      }
+    }
+
     await db.query("DELETE FROM bookings WHERE id = ?", [req.params.id]);
     res.json({ message: "Booking deleted" });
   } catch (err) { logError("booking.remove", err.message, res); }

@@ -59,6 +59,13 @@ const update = async (req, res) => {
 const updateByUserId = async (req, res) => {
   try {
     const { userId } = req.params;
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    // Tenants can only update their own profile
+    if (isTenant && String(req.user.id) !== String(userId)) {
+      return res.status(403).json({ message: "Forbidden. You can only update your own profile." });
+    }
+
     const { address, id_card, emergency_contact, gender, date_of_birth } = req.body;
 
     if (req.file) {

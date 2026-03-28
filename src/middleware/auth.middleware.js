@@ -14,6 +14,16 @@ const verifyToken = async (req, res, next) => {
   }
 };
 
+const requireRole = (...allowedRoles) => {
+  return (req, res, next) => {
+    const role = (req.user.role || '').toLowerCase();
+    if (allowedRoles.map(r => r.toLowerCase()).includes(role)) {
+      return next();
+    }
+    return res.status(403).json({ message: "Forbidden. Insufficient role privileges." });
+  };
+};
+
 const requirePermission = (...permissionNames) => {
   return async (req, res, next) => {
     try {
@@ -45,4 +55,4 @@ const requirePermission = (...permissionNames) => {
   };
 };
 
-module.exports = { verifyToken, requirePermission };
+module.exports = { verifyToken, requirePermission, requireRole };

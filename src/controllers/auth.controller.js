@@ -58,9 +58,10 @@ const login = async (req, res) => {
     if (user.status !== 'active') return res.status(403).json({ message: "Account is " + user.status });
 
     const { roles, permissions } = await getUserPermissions(user.id);
+    const primaryRole = roles.length > 0 ? roles[0] : 'staff';
 
     const token = jwt.sign(
-      { id: user.id, email: user.email, name: user.name, roles },
+      { id: user.id, email: user.email, name: user.name, role: primaryRole, roles },
       process.env.ACCESS_TOKEN_KEY || "fallback_secret",
       { expiresIn: "24h" }
     );
@@ -299,9 +300,10 @@ const googleAuth = async (req, res) => {
     await conn.commit();
 
     const { roles, permissions } = await getUserPermissions(finalUser.id);
+    const primaryRole = roles.length > 0 ? roles[0] : 'staff';
 
     const token = jwt.sign(
-      { id: finalUser.id, email: finalUser.email, name: finalUser.name, roles },
+      { id: finalUser.id, email: finalUser.email, name: finalUser.name, role: primaryRole, roles },
       process.env.ACCESS_TOKEN_KEY || "fallback_secret",
       { expiresIn: "24h" }
     );

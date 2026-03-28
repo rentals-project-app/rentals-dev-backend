@@ -3,9 +3,18 @@ const { logError } = require("../config/services");
 
 const getByBooking = async (req, res) => {
   try {
+    const bookingId = req.params.id;
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+
+    // Tenants can only view trackings for their own bookings
+    if (isTenant) {
+      const [[booking]] = await db.query("SELECT id FROM bookings WHERE id = ? AND user_id = ?", [bookingId, req.user.id]);
+      if (!booking) return res.status(403).json({ message: "Access denied" });
+    }
+
     const [list] = await db.query(
       "SELECT * FROM trackings WHERE booking_id = ? ORDER BY created_at ASC",
-      [req.params.id]
+      [bookingId]
     );
     res.json({ list });
   } catch (err) { logError("tracking.getByBooking", err.message, res); }
@@ -13,14 +22,23 @@ const getByBooking = async (req, res) => {
 
 const getRecent = async (req, res) => {
   try {
-    const [list] = await db.query(`
+    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    let query = `
       SELECT t.*, b.guest_name, r.room_number 
       FROM trackings t
       JOIN bookings b ON t.booking_id = b.id
       JOIN rooms r ON b.room_id = r.id
-      ORDER BY t.created_at DESC
-      LIMIT 10
-    `);
+    `;
+    const params = [];
+
+    if (isTenant) {
+      query += " WHERE b.user_id = ?";
+      params.push(req.user.id);
+    }
+
+    query += " ORDER BY t.created_at DESC LIMIT 10";
+
+    const [list] = await db.query(query, params);
     res.json({ list });
   } catch (err) { logError("tracking.getRecent", err.message, res); }
 };
