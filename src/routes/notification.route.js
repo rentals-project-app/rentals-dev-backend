@@ -1,14 +1,13 @@
 const express = require("express");
 const router = express.Router();
 const { getNotifications, createNotification, broadcastNotification, markAsRead, markAllAsRead, clearNotifications } = require("../controllers/notification.controller");
-const { verifyToken } = require("../middleware/auth.middleware");
+const { verifyToken, requirePermission } = require("../middleware/auth.middleware");
 
-// All notification routes are protected
 router.use(verifyToken);
 
 router.get("/", getNotifications);
-router.post("/", createNotification);
-router.post("/broadcast", broadcastNotification);
+router.post("/", requirePermission("Notification.Send"), createNotification);
+router.post("/broadcast", requirePermission("Notification.Send"), broadcastNotification);
 router.patch("/:id/read", markAsRead);
 router.patch("/read-all", markAllAsRead);
 router.delete("/", clearNotifications);

@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const statsController = require("../controllers/stats.controller");
-const { verifyToken } = require("../middleware/auth.middleware");
+const { verifyToken, requirePermission } = require("../middleware/auth.middleware");
 
-router.get("/summary", verifyToken, statsController.getSummary);
+router.get("/summary", verifyToken, requirePermission("Dashboard.View"), statsController.getSummary);
 
 module.exports = router;

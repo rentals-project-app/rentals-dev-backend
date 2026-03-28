@@ -21,11 +21,24 @@ async function createTable() {
         message TEXT,
         type ENUM('info','success','warning','error') DEFAULT 'info',
         is_read BOOLEAN DEFAULT FALSE,
+        target_role VARCHAR(100) DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
     `);
     console.log("Table 'notifications' created or already exists.");
+
+    // Add target_role column if missing (for existing tables)
+    try {
+      await connection.query("ALTER TABLE notifications ADD COLUMN target_role VARCHAR(100) DEFAULT NULL");
+      console.log("Added target_role column.");
+    } catch (e) {
+      if (e.code === 'ER_DUP_FIELDNAME') {
+        console.log("target_role column already exists.");
+      } else {
+        console.log("target_role column check:", e.message);
+      }
+    }
   } catch (err) {
     console.error("Error creating table:", err.message);
   } finally {

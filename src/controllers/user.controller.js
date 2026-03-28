@@ -4,7 +4,8 @@ const { logError, createNotification, notifyAction } = require("../config/servic
 
 const selectQuery = `
   SELECT u.id, u.name, u.email, u.phone, u.avatar_url, u.status, u.manager_id, u.created_at,
-  up.address, up.id_card, up.emergency_contact, up.gender, up.date_of_birth
+  up.address, up.id_card, up.emergency_contact, up.gender, up.date_of_birth,
+  (SELECT GROUP_CONCAT(role_id) FROM user_roles WHERE user_id = u.id) as roles
   FROM users u LEFT JOIN user_profiles up ON u.id = up.user_id
 `;
 
@@ -37,6 +38,13 @@ const create = async (req, res) => {
     );
     const userId = result.insertId;
 
+    // Assign Roles
+    const { roles } = req.body;
+    if (roles && Array.isArray(roles) && roles.length > 0) {
+      const roleValues = roles.map(roleId => [userId, roleId]);
+      await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [roleValues]);
+    }
+
     await notifyAction(req, 'create', 'User', { id: userId, name, email, targetUserId: userId });
 
     res.json({ message: "User created successfully", id: userId });
@@ -61,14 +69,21 @@ const update = async (req, res) => {
       fields.password = await bcrypt.hash(password, 10);
     }
 
-    if (Object.keys(fields).length === 0) {
-      return res.json({ message: "No changes to update" });
+    if (Object.keys(fields).length > 0) {
+      const keys = Object.keys(fields).map(k => `${k} = ?`).join(', ');
+      const values = [...Object.values(fields), id];
+      await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
     }
 
-    const keys = Object.keys(fields).map(k => `${k} = ?`).join(', ');
-    const values = [...Object.values(fields), id];
-
-    await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
+    // Update Roles
+    const { roles } = req.body;
+    if (roles && Array.isArray(roles)) {
+      await db.query("DELETE FROM user_roles WHERE user_id = ?", [id]);
+      if (roles.length > 0) {
+        const roleValues = roles.map(roleId => [id, roleId]);
+        await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [roleValues]);
+      }
+    }
 
     await notifyAction(req, 'update', 'User', { id, name: req.body.name, targetUserId: id });
 
@@ -80,13 +95,9 @@ const remove = async (req, res) => {
   try {
     const { id } = req.params;
     
-    // Clear manager references
     await db.query("UPDATE buildings SET manager_id = NULL WHERE manager_id = ?", [id]);
-    
-    // Clean up notifications
     await db.query("DELETE FROM notifications WHERE user_id = ?", [id]);
     
-    // Cleanup avatar file
     const [[user]] = await db.query("SELECT avatar_url FROM users WHERE id = ?", [id]);
     if (user && user.avatar_url) {
       const fs = require("fs");
@@ -97,10 +108,9 @@ const remove = async (req, res) => {
       }
     }
 
-    // Clean up auxiliary tables
+    await db.query("DELETE FROM user_roles WHERE user_id = ?", [id]);
     await db.query("DELETE FROM user_profiles WHERE user_id = ?", [id]);
     
-    // Finally delete user
     const [result] = await db.query("DELETE FROM users WHERE id = ?", [id]);
     if (result.affectedRows === 0) return res.status(404).json({ message: "User not found" });
 

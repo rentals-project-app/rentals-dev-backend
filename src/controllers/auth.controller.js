@@ -7,6 +7,38 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const { logError } = require("../config/services");
 const { sendResetOTP } = require("../config/mail");
 
+const getUserPermissions = async (userId) => {
+  // Fetch user roles
+  const [roleRows] = await db.query(`
+    SELECT r.id, r.name
+    FROM user_roles ur
+    JOIN roles r ON ur.role_id = r.id
+    WHERE ur.user_id = ?
+  `, [userId]);
+
+  const roles = roleRows.map(r => r.name);
+  const roleIds = roleRows.map(r => r.id);
+
+  // Admin gets all permissions automatically
+  const isAdmin = roles.some(r => r.toLowerCase() === 'admin');
+
+  let permissions = [];
+  if (isAdmin) {
+    const [allPerms] = await db.query("SELECT id, name, group_name, web_route_key, is_menu_web FROM permissions");
+    permissions = allPerms;
+  } else if (roleIds.length > 0) {
+    const [perms] = await db.query(`
+      SELECT DISTINCT p.id, p.name, p.group_name, p.web_route_key, p.is_menu_web
+      FROM role_permissions rp
+      JOIN permissions p ON rp.permission_id = p.id
+      WHERE rp.role_id IN (?)
+    `, [roleIds]);
+    permissions = perms;
+  }
+
+  return { roles, permissions };
+};
+
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -25,15 +57,17 @@ const login = async (req, res) => {
 
     if (user.status !== 'active') return res.status(403).json({ message: "Account is " + user.status });
 
+    const { roles, permissions } = await getUserPermissions(user.id);
+
     const token = jwt.sign(
-      { id: user.id, email: user.email, name: user.name },
+      { id: user.id, email: user.email, name: user.name, roles },
       process.env.ACCESS_TOKEN_KEY || "fallback_secret",
       { expiresIn: "24h" }
     );
 
-    const userResponse = { ...user };
+    const userResponse = { ...user, roles };
     delete userResponse.password;
-    res.json({ message: "Login successfully", token, user: userResponse });
+    res.json({ message: "Login successfully", token, user: userResponse, permissions });
   } catch (err) { logError("auth.login", err.message, res); }
 };
 
@@ -44,22 +78,24 @@ const register = async (req, res) => {
     const { name, email, password } = req.body;
     if (!name || !email || !password) return res.status(400).json({ message: "All fields are required" });
 
-    // Check if user exists
     const [[existing]] = await conn.query("SELECT id FROM users WHERE email = ?", [email]);
     if (existing) return res.status(400).json({ message: "Email already registered" });
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user
-    await conn.query(
+    const [result] = await conn.query(
       "INSERT INTO users (name, email, password, status) VALUES (?, ?, ?, 'active')",
       [name, email, hashedPassword]
     );
+    const userId = result.insertId;
 
-    // Initialize blank profile
-    const [[newUser]] = await conn.query("SELECT id FROM users WHERE email = ?", [email]);
-    await conn.query("INSERT INTO user_profiles (user_id) VALUES (?)", [newUser.id]);
+    // Assign default role
+    const [[defaultRole]] = await conn.query("SELECT id FROM roles WHERE LOWER(name) IN ('staff', 'manager') LIMIT 1");
+    if (defaultRole) {
+      await conn.query("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", [userId, defaultRole.id]);
+    }
+
+    await conn.query("INSERT INTO user_profiles (user_id) VALUES (?)", [userId]);
 
     await conn.commit();
     res.status(201).json({ message: "Registration successful" });
@@ -84,7 +120,9 @@ const me = async (req, res) => {
     `, [userId]);
 
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.json({ user });
+
+    const { roles, permissions } = await getUserPermissions(userId);
+    res.json({ user: { ...user, roles }, permissions });
   } catch (err) { logError("auth.me", err.message, res); }
 };
 
@@ -113,7 +151,6 @@ const forgotPassword = async (req, res) => {
 
     const [[user]] = await db.query("SELECT id, email, name, password FROM users WHERE email = ?", [email]);
 
-    // Prevent enumeration
     if (!user) {
       return res.json({ sessionToken: null, message: "If that email is registered, a code has been sent" });
     }
@@ -132,7 +169,6 @@ const forgotPassword = async (req, res) => {
     if (result.success) {
       res.json({ sessionToken, message: "A 6-digit code has been sent to your email", resetLink: result.otp });
     } else {
-      // DEV FALLBACK: If email fails, return 200 with OTP so the flow can be tested
       res.json({ 
         message: "Email failed to send. For development, use this code: " + otp, 
         sessionToken, 
@@ -238,6 +274,12 @@ const googleAuth = async (req, res) => {
         [name, email, hashedPassword, picture]
       );
       const userId = insertResult.insertId;
+
+      // Assign default role
+      const [[defaultRole]] = await conn.query("SELECT id FROM roles WHERE LOWER(name) IN ('staff', 'manager') LIMIT 1");
+      if (defaultRole) {
+        await conn.query("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", [userId, defaultRole.id]);
+      }
       
       await conn.query("INSERT INTO user_profiles (user_id) VALUES (?)", [userId]);
 
@@ -256,16 +298,18 @@ const googleAuth = async (req, res) => {
 
     await conn.commit();
 
+    const { roles, permissions } = await getUserPermissions(finalUser.id);
+
     const token = jwt.sign(
-      { id: finalUser.id, email: finalUser.email, name: finalUser.name },
+      { id: finalUser.id, email: finalUser.email, name: finalUser.name, roles },
       process.env.ACCESS_TOKEN_KEY || "fallback_secret",
       { expiresIn: "24h" }
     );
 
-    const userResponse = { ...finalUser };
+    const userResponse = { ...finalUser, roles };
     delete userResponse.password;
 
-    res.json({ message: "Google Login successful", token, user: userResponse });
+    res.json({ message: "Google Login successful", token, user: userResponse, permissions });
   } catch (err) {
     await conn.rollback();
     logError("auth.google", err.message, res);
@@ -274,4 +318,4 @@ const googleAuth = async (req, res) => {
   }
 };
 
-module.exports = { login, me, register, changePassword, forgotPassword, verifyOtp, resetPassword, googleAuth };
+module.exports = { login, me, register, changePassword, forgotPassword, verifyOtp, resetPassword, googleAuth, getUserPermissions };

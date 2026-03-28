@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const db = require("../config/db");
 
 const verifyToken = async (req, res, next) => {
   const token = req.headers["authorization"]?.split(" ")[1];
@@ -13,4 +14,35 @@ const verifyToken = async (req, res, next) => {
   }
 };
 
-module.exports = { verifyToken };
+const requirePermission = (...permissionNames) => {
+  return async (req, res, next) => {
+    try {
+      const userId = req.user.id;
+      const userRoles = req.user.roles || [];
+
+      // Admin bypasses all permission checks
+      if (userRoles.some(r => r.toLowerCase() === 'admin')) {
+        return next();
+      }
+
+      // Check if user has any of the required permissions
+      const [perms] = await db.query(`
+        SELECT DISTINCT p.name
+        FROM user_roles ur
+        JOIN role_permissions rp ON ur.role_id = rp.role_id
+        JOIN permissions p ON rp.permission_id = p.id
+        WHERE ur.user_id = ? AND p.name IN (?)
+      `, [userId, permissionNames]);
+
+      if (perms.length > 0) {
+        return next();
+      }
+
+      return res.status(403).json({ message: "Forbidden. You don't have permission to perform this action." });
+    } catch (err) {
+      return res.status(500).json({ message: "Permission check failed", error: err.message });
+    }
+  };
+};
+
+module.exports = { verifyToken, requirePermission };

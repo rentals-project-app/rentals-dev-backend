@@ -13,7 +13,9 @@ const maintenanceRoutes = require("./src/routes/maintenance.route");
 const statsRoutes       = require("./src/routes/stats.route");
 const bookingRoutes     = require("./src/routes/booking.route");
 const notificationRoutes = require("./src/routes/notification.route");
-const trackingRoutes     = require("./src/routes/tracking.route");
+const trackingRoutes    = require("./src/routes/tracking.route");
+const roleRoutes        = require("./src/routes/role.route");
+const permissionRoutes  = require("./src/routes/permission.route");
 
 const app = express();
 const PORT = 3000;
@@ -39,6 +41,8 @@ app.use("/api/stats",         statsRoutes);
 app.use("/api/bookings",      bookingRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/trackings',     trackingRoutes);
+app.use('/api/roles',         roleRoutes);
+app.use('/api/permissions',   permissionRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
