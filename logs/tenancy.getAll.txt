@@ -1,0 +1,4 @@
+[25/03/26 09:27:10]Table 'rental_management_system.tenancies' doesn't exist
+
+[25/03/26 09:27:10]Table 'rental_management_system.tenancies' doesn't exist
+

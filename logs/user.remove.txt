@@ -1,0 +1,8 @@
+[26/03/26 09:38:35]Cannot delete or update a parent row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+
+[26/03/26 09:38:52]Cannot delete or update a parent row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+
+[26/03/26 09:41:20]Cannot delete or update a parent row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+
+[26/03/26 09:41:43]Cannot delete or update a parent row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+

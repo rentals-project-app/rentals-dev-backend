@@ -1,6 +1,19 @@
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
-const roleRoutes = require("./src/routes/role.route");
+const userRoutes        = require("./src/routes/user.route");
+const userProfileRoutes = require("./src/routes/user_profile.route");
+const authRoutes        = require("./src/routes/auth.route");
+const buildingRoutes    = require("./src/routes/building.route");
+const roomRoutes        = require("./src/routes/room.route");
+const tenancyRoutes     = require("./src/routes/tenancy.route");
+const invoiceRoutes     = require("./src/routes/invoice.route");
+const paymentRoutes     = require("./src/routes/payment.route");
+const maintenanceRoutes = require("./src/routes/maintenance.route");
+const statsRoutes       = require("./src/routes/stats.route");
+const bookingRoutes     = require("./src/routes/booking.route");
+const notificationRoutes = require("./src/routes/notification.route");
+const trackingRoutes     = require("./src/routes/tracking.route");
 
 const app = express();
 const PORT = 3000;
@@ -13,7 +26,19 @@ app.get("/", (req, res) => {
   res.send("Hello Express Latest");
 });
 
-app.use("/api/roles", roleRoutes);
+app.use("/api/users",        userRoutes);
+app.use("/api/user-profiles", userProfileRoutes);
+app.use("/api/auth",          authRoutes);
+app.use("/api/buildings",     buildingRoutes);
+app.use("/api/rooms",         roomRoutes);
+app.use("/api/tenancies",     tenancyRoutes);
+app.use("/api/invoices",      invoiceRoutes);
+app.use("/api/payments",      paymentRoutes);
+app.use("/api/maintenance",   maintenanceRoutes);
+app.use("/api/stats",         statsRoutes);
+app.use("/api/bookings",      bookingRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/trackings',     trackingRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

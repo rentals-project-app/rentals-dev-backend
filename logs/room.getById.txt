@@ -1,0 +1,16 @@
+[26/03/26 23:54:02]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:54:02]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:54:24]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:54:24]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:56:35]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:56:35]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:56:44]Unknown column 't.user_id' in 'on clause'
+
+[26/03/26 23:56:44]Unknown column 't.user_id' in 'on clause'
+

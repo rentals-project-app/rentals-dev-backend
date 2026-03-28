@@ -1,0 +1,120 @@
+const db = require("../config/db");
+const bcrypt = require("bcrypt");
+const { logError, createNotification, notifyAction } = require("../config/services");
+
+const selectQuery = `
+  SELECT u.id, u.name, u.email, u.phone, u.avatar_url, u.status, u.manager_id, u.created_at,
+  up.address, up.id_card, up.emergency_contact, up.gender, up.date_of_birth
+  FROM users u LEFT JOIN user_profiles up ON u.id = up.user_id
+`;
+
+const getAll = async (req, res) => {
+  try {
+    const [list] = await db.query(`${selectQuery} ORDER BY u.id DESC`);
+    res.json({ list });
+  } catch (err) { logError("user.getAll", err.message, res); }
+};
+
+const getById = async (req, res) => {
+  try {
+    const [list] = await db.query(`${selectQuery} WHERE u.id = ?`, [req.params.id]);
+    res.json({ list });
+  } catch (err) { logError("user.getById", err.message, res); }
+};
+
+const create = async (req, res) => {
+  try {
+    const { name, email, password, phone, manager_id, avatar_url, status = 'active' } = req.body;
+    if (!name || !email || !password) return res.status(400).json({ message: "Name, email, and password required" });
+
+    const [[exists]] = await db.query("SELECT id FROM users WHERE email = ?", [email]);
+    if (exists) return res.status(400).json({ message: "Email already exists" });
+
+    const hash = await bcrypt.hash(password, 10);
+    const [result] = await db.query(
+      "INSERT INTO users (name, email, password, phone, manager_id, avatar_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [name, email, hash, phone, manager_id, avatar_url, status]
+    );
+    const userId = result.insertId;
+
+    await notifyAction(req, 'create', 'User', { id: userId, name, email, targetUserId: userId });
+
+    res.json({ message: "User created successfully", id: userId });
+  } catch (err) { logError("user.create", err.message, res); }
+};
+
+const update = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { password } = req.body;
+
+    const allowedFields = ['name', 'email', 'phone', 'manager_id', 'avatar_url', 'status'];
+    const fields = {};
+
+    allowedFields.forEach(field => {
+      if (req.body.hasOwnProperty(field)) {
+        fields[field] = req.body[field];
+      }
+    });
+
+    if (password) {
+      fields.password = await bcrypt.hash(password, 10);
+    }
+
+    if (Object.keys(fields).length === 0) {
+      return res.json({ message: "No changes to update" });
+    }
+
+    const keys = Object.keys(fields).map(k => `${k} = ?`).join(', ');
+    const values = [...Object.values(fields), id];
+
+    await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
+
+    await notifyAction(req, 'update', 'User', { id, name: req.body.name, targetUserId: id });
+
+    res.json({ message: "User updated successfully" });
+  } catch (err) { logError("user.update", err.message, res); }
+};
+
+const remove = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    // Clear manager references
+    await db.query("UPDATE buildings SET manager_id = NULL WHERE manager_id = ?", [id]);
+    
+    // Clean up notifications
+    await db.query("DELETE FROM notifications WHERE user_id = ?", [id]);
+    
+    // Cleanup avatar file
+    const [[user]] = await db.query("SELECT avatar_url FROM users WHERE id = ?", [id]);
+    if (user && user.avatar_url) {
+      const fs = require("fs");
+      const path = require("path");
+      const filePath = path.join(process.env.IMAGE_PATH || "C:/xampp/htdocs/rental_images", user.avatar_url);
+      if (fs.existsSync(filePath)) {
+        try { fs.unlinkSync(filePath); } catch (e) { console.error("Error deleting avatar:", e); }
+      }
+    }
+
+    // Clean up auxiliary tables
+    await db.query("DELETE FROM user_profiles WHERE user_id = ?", [id]);
+    
+    // Finally delete user
+    const [result] = await db.query("DELETE FROM users WHERE id = ?", [id]);
+    if (result.affectedRows === 0) return res.status(404).json({ message: "User not found" });
+
+    await notifyAction(req, 'delete', 'User', { id });
+
+    res.json({ message: "User deleted successfully" });
+  } catch (err) { 
+    if (err.code === 'ER_ROW_IS_REFERENCED_2') {
+      return res.status(400).json({ 
+        message: "Cannot delete user. This user has active records in other tables (e.g., tenancies or bookings). Please remove those records first." 
+      });
+    }
+    logError("user.remove", err.message, res); 
+  }
+};
+
+module.exports = { getAll, getById, create, update, remove };

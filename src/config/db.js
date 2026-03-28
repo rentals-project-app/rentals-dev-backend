@@ -1,11 +1,11 @@
 const mysql = require("mysql2/promise");
 
 const db = mysql.createPool({
-  host: "localhost",
-  user: "root",
-  password: "",
-  database: "rental_management_system",
-  port: 3306,
+  host: process.env.DB_HOST || "localhost",
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "rental_management_system",
+  port: process.env.DB_PORT || 3306,
   namedPlaceholders: true,
 });
 
@@ -16,7 +16,7 @@ db.getConnection()
     connection.release();
   })
   .catch((error) => {
-    console.error("Database connection failed: ❌", error.message);
+    console.error("Database connection failed: ❌", error);
   });
 
 module.exports = db;

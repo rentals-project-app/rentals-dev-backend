@@ -1,0 +1,38 @@
+[25/03/26 09:06:31]Unknown column 'u.updated_at' in 'field list'
+
+[25/03/26 09:07:58]Unknown column 'u.updated_at' in 'field list'
+
+[25/03/26 09:07:58]Unknown column 'u.updated_at' in 'field list'
+
+[25/03/26 09:08:08]Unknown column 'u.updated_at' in 'field list'
+
+[25/03/26 09:08:08]Unknown column 'u.updated_at' in 'field list'
+
+[26/03/26 22:49:07]db is not defined
+
+[26/03/26 22:49:07]db is not defined
+
+[26/03/26 22:49:15]db is not defined
+
+[26/03/26 22:49:15]db is not defined
+
+[26/03/26 22:49:41]db is not defined
+
+[26/03/26 22:49:41]db is not defined
+
+[26/03/26 22:49:49]db is not defined
+
+[26/03/26 22:49:49]db is not defined
+
+[26/03/26 22:49:54]db is not defined
+
+[26/03/26 22:49:54]db is not defined
+
+[26/03/26 22:50:35]db is not defined
+
+[26/03/26 22:50:35]db is not defined
+
+[26/03/26 22:52:47]db is not defined
+
+[26/03/26 22:52:47]db is not defined
+

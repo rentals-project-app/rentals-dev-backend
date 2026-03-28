@@ -1,0 +1,12 @@
+[25/03/26 09:24:49]Table 'rental_management_system.rooms' doesn't exist
+
+[25/03/26 09:24:49]Table 'rental_management_system.rooms' doesn't exist
+
+[25/03/26 09:26:45]Table 'rental_management_system.rooms' doesn't exist
+
+[25/03/26 09:26:45]Table 'rental_management_system.rooms' doesn't exist
+
+[25/03/26 09:26:54]Table 'rental_management_system.rooms' doesn't exist
+
+[25/03/26 09:26:54]Table 'rental_management_system.rooms' doesn't exist
+

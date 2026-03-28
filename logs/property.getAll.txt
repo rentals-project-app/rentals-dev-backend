@@ -1,0 +1,32 @@
+[25/03/26 09:24:33]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:33]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:36]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:36]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:47]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:47]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:49]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:24:49]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:42]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:42]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:45]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:45]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:52]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:52]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:54]Table 'rental_management_system.buildings' doesn't exist
+
+[25/03/26 09:26:54]Table 'rental_management_system.buildings' doesn't exist
+

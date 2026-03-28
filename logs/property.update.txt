@@ -1,0 +1,4 @@
+[25/03/26 17:30:41]Cannot add or update a child row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+
+[25/03/26 17:30:42]Cannot add or update a child row: a foreign key constraint fails (`rental_management_system`.`buildings`, CONSTRAINT `buildings_ibfk_1` FOREIGN KEY (`manager_id`) REFERENCES `users` (`id`))
+

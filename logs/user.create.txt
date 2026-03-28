@@ -1,0 +1,2 @@
+[26/03/26 22:18:59]You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near '' at line 1
+

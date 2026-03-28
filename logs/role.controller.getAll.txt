@@ -1,0 +1,74 @@
+[24/03/26 23:36:47]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:36:47]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:37:29]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:37:29]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:37:53]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:38:51]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:01]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:01]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:10]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:10]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:13]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:13]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:15]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:15]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:17]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:17]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:19]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:19]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:20]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:20]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:47]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:47]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:57]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:39:57]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:41:17]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:41:17]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:41:58]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:41:58]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:42:03]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:42:03]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:43:31]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:43:31]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:43:32]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:43:32]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:43:52]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:44:40]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
+[24/03/26 23:44:40]FUNCTION rental_management_system.JSON_ARRAYAGG does not exist
+
