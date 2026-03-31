@@ -7,7 +7,7 @@ const getAll = async (req, res) => {
     let query = `
       SELECT t.*, 
              u.name as tenant_name, u.email as tenant_email, u.phone as tenant_phone,
-             r.room_number, b.name as building_name
+             r.room_number, r.rent_price, b.name as building_name
       FROM tenancies t
       JOIN users u ON t.tenant_id = u.id
       JOIN rooms r ON t.room_id = r.id
@@ -106,4 +106,30 @@ const remove = async (req, res) => {
   }
 };
 
-module.exports = { getAll, create, update, remove };
+const checkout = async (req, res) => {
+  const connection = await db.getConnection();
+  await connection.beginTransaction();
+  try {
+    const [[tenancy]] = await connection.query("SELECT * FROM tenancies WHERE id = ?", [req.params.id]);
+    if (!tenancy) {
+      await connection.rollback();
+      connection.release();
+      return res.status(404).json({ message: "Tenancy not found" });
+    }
+
+    await connection.query("UPDATE tenancies SET status = 'ended' WHERE id = ?", [req.params.id]);
+    await connection.query("UPDATE rooms SET status = 'available' WHERE id = ?", [tenancy.room_id]);
+
+    await connection.commit();
+    await notifyAction(req, 'checkout', 'Tenancy', { id: req.params.id, tenant_id: tenancy.tenant_id, targetUserId: tenancy.tenant_id });
+
+    res.json({ message: "Tenant checked out successfully" });
+  } catch (err) {
+    await connection.rollback();
+    logError("tenancy.checkout", err.message, res);
+  } finally {
+    connection.release();
+  }
+};
+
+module.exports = { getAll, create, update, remove, checkout };

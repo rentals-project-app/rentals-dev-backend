@@ -3,10 +3,7 @@ const nodemailer = require("nodemailer");
 let transporter;
 
 const initTransporter = async () => {
-  const isEthereal = !process.env.MAIL_USER || process.env.MAIL_USER.includes("ethereal");
-
-  if (!isEthereal) {
-    // Real SMTP Configuration
+  try {
     transporter = nodemailer.createTransport({
       service: 'gmail',
       auth: {
@@ -14,11 +11,12 @@ const initTransporter = async () => {
         pass: process.env.MAIL_PASS,
       }
     });
-    console.log(`Email service configured: ${process.env.MAIL_HOST}:${process.env.MAIL_PORT}`);
-  } else {
-    // Generate an Ethereal test account for development
+    // Verify connection
+    await transporter.verify();
+    console.log(`Email service configured: Gmail (${process.env.MAIL_USER})`);
+  } catch (err) {
+    console.warn("Gmail SMTP failed, falling back to Ethereal test email:", err.message);
     try {
-      console.log("Generating Ethereal test account...");
       const testAccount = await nodemailer.createTestAccount();
       transporter = nodemailer.createTransport({
         host: testAccount.smtp.host,
@@ -29,9 +27,9 @@ const initTransporter = async () => {
           pass: testAccount.pass,
         },
       });
-      console.log("Ethereal test account ready.");
-    } catch (err) {
-      console.error("Failed to create Ethereal test account", err);
+      console.log("Ethereal test email ready:", testAccount.user);
+    } catch (ethErr) {
+      console.error("Failed to create Ethereal test account:", ethErr.message);
     }
   }
 };
@@ -47,14 +45,14 @@ const sendResetOTP = async (email, otp) => {
     }
 
     const info = await transporter.sendMail({
-      from: process.env.MAIL_FROM,
+      from: process.env.MAIL_FROM || '"Rentals" <noreply@rentals.dev>',
       to: email,
       subject: "Your Password Reset OTP",
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e4e8; border-radius: 10px;">
           <h2 style="color: #2563eb; text-align: center;">Reset Your Password</h2>
           <p>Hello,</p>
-          <p>You requested a password reset for your account. Please use the following One-Time Password (OTP) to proceed. This code will expire in 1 hour.</p>
+          <p>You requested a password reset for your account. Please use the following One-Time Password (OTP) to proceed. This code will expire in 10 minutes.</p>
           <div style="text-align: center; margin: 30px 0; background-color: #f8fafc; padding: 20px; border-radius: 10px; border: 1px dashed #cbd5e1;">
             <p style="font-size: 32px; font-weight: 900; color: #0f172a; margin: 0; letter-spacing: 8px;">${otp}</p>
           </div>
@@ -64,11 +62,14 @@ const sendResetOTP = async (email, otp) => {
         </div>
       `,
     });
-    console.log("OTP Email sent: %s", info.messageId);
-    console.log("Preview URL: %s", nodemailer.getTestMessageUrl(info));
+    console.log("OTP Email sent:", info.messageId);
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) {
+      console.log("Preview URL:", previewUrl);
+    }
     return { success: true, otp };
   } catch (error) {
-    console.error("Error sending OTP email:", error);
+    console.error("Error sending OTP email:", error.message);
     return { success: false };
   }
 };

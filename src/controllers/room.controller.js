@@ -1,5 +1,11 @@
+const crypto = require('crypto');
 const db = require("../config/db");
 const { logError, notifyAction } = require("../config/services");
+
+const generateQrCode = (roomId, roomNumber) => {
+  const hash = crypto.createHash('md5').update(`ROOM-${roomId}-${roomNumber}-${Date.now()}`).digest('hex').substring(0, 12).toUpperCase();
+  return `RM-${roomId}-${hash}`;
+};
 
 const getAll = async (req, res) => {
   try {
@@ -38,33 +44,40 @@ const getById = async (req, res) => {
 
 const create = async (req, res) => {
   try {
-    const { building_id, room_number, status, rent_price } = req.body;
+    const { building_id, room_number, status, rent_price, deposit, floor, type } = req.body;
     const image = req.file ? req.file.filename : null;
     
     if (!building_id || !room_number) return res.status(400).json({ message: "Building and room number required" });
 
+    const autoQr = generateQrCode(0, room_number);
+
     const [result] = await db.query(
-      "INSERT INTO rooms (building_id, room_number, status, rent_price, image) VALUES (?, ?, ?, ?, ?)",
-      [building_id, room_number, status || 'available', rent_price || 0, image]
+      "INSERT INTO rooms (building_id, room_number, status, rent_price, deposit, floor, type, image, qr_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [building_id, room_number, status || 'available', rent_price || 0, deposit || 0, floor || null, type || 'small', image, autoQr]
     );
+
+    const qrCode = generateQrCode(result.insertId, room_number);
+    await db.query("UPDATE rooms SET qr_code = ? WHERE id = ?", [qrCode, result.insertId]);
+
     await notifyAction(req, 'create', 'Room', { id: result.insertId, room_number, building_id });
 
-    res.json({ message: "Room created", id: result.insertId, image });
+    res.json({ message: "Room created", id: result.insertId, image, qr_code: qrCode });
   } catch (err) { logError("room.create", err.message, res); }
 };
 
 const update = async (req, res) => {
   try {
-    const { building_id, room_number, status, rent_price } = req.body;
+    const { building_id, room_number, status, rent_price, deposit, floor, type } = req.body;
     const image = req.file ? req.file.filename : req.body.image;
+    const qrCode = generateQrCode(req.params.id, room_number);
     
     await db.query(
-      "UPDATE rooms SET building_id=?, room_number=?, status=?, rent_price=?, image=? WHERE id=?",
-      [building_id, room_number, status, rent_price, image, req.params.id]
+      "UPDATE rooms SET building_id=?, room_number=?, status=?, rent_price=?, deposit=?, floor=?, type=?, image=?, qr_code=? WHERE id=?",
+      [building_id, room_number, status, rent_price, deposit || 0, floor || null, type || 'small', image, qrCode, req.params.id]
     );
     await notifyAction(req, 'update', 'Room', { id: req.params.id, room_number });
 
-    res.json({ message: "Room updated", image });
+    res.json({ message: "Room updated", image, qr_code: qrCode });
   } catch (err) { logError("room.update", err.message, res); }
 };
 

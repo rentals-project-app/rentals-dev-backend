@@ -117,4 +117,18 @@ module.exports = {
   createNotification,
   notifyAllUsers,
   notifyAction,
+  logActivity,
 };
+
+/**
+ * Log user activity to activity_logs table
+ * @param {number|null} userId - The user who performed the action
+ * @param {string} action - Description of the action (e.g., "User logged in")
+ */
+async function logActivity(userId, action) {
+  try {
+    await db.query("INSERT INTO activity_logs (user_id, action) VALUES (?, ?)", [userId, action]);
+  } catch (err) {
+    console.error("Error logging activity:", err);
+  }
+}

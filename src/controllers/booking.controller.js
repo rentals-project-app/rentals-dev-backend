@@ -144,6 +144,29 @@ const updateStatus = async (req, res) => {
         if (status === 'cancelled') notes = "This booking request has been cancelled.";
         if (status === 'checked_in') notes = "Welcome! You have successfully checked in.";
         
+        if (status === 'checked_in') {
+          // Auto-create tenancy from booking
+          const [[bk]] = await db.query(
+            "SELECT b.room_id, b.user_id, b.check_in_date, b.check_out_date, r.deposit FROM bookings b JOIN rooms r ON b.room_id = r.id WHERE b.id = ?",
+            [req.params.id]
+          );
+          if (bk) {
+            // Check if tenancy already exists for this user+room
+            const [[existingTenancy]] = await db.query(
+              "SELECT id FROM tenancies WHERE tenant_id = ? AND room_id = ? AND status = 'active'",
+              [bk.user_id, bk.room_id]
+            );
+            if (!existingTenancy) {
+              await db.query(
+                "INSERT INTO tenancies (room_id, tenant_id, start_date, end_date, deposit, status) VALUES (?, ?, ?, ?, ?, 'active')",
+                [bk.room_id, bk.user_id, bk.check_in_date, bk.check_out_date, bk.deposit || 0]
+              );
+              await db.query("UPDATE rooms SET status = 'occupied' WHERE id = ?", [bk.room_id]);
+            }
+          }
+          notes = "Welcome! You have successfully checked in. Your tenancy is now active.";
+        }
+
         await db.query(
           "INSERT INTO trackings (booking_id, status, notes) VALUES (?, ?, ?)",
           [req.params.id, status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' '), notes]

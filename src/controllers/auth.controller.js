@@ -4,7 +4,7 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { OAuth2Client } = require("google-auth-library");
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-const { logError } = require("../config/services");
+const { logError, logActivity } = require("../config/services");
 const { sendResetOTP } = require("../config/mail");
 
 const getUserPermissions = async (userId) => {
@@ -68,8 +68,21 @@ const login = async (req, res) => {
 
     const userResponse = { ...user, roles };
     delete userResponse.password;
+
+    await logActivity(user.id, `User "${user.name}" logged in (${primaryRole})`);
+
     res.json({ message: "Login successfully", token, user: userResponse, permissions });
   } catch (err) { logError("auth.login", err.message, res); }
+};
+
+const logout = async (req, res) => {
+  try {
+    await logActivity(req.user.id, `User "${req.user.name}" logged out`);
+    res.json({ message: "Logged out successfully" });
+  } catch (err) {
+    // Even if logging fails, still allow logout
+    res.json({ message: "Logged out successfully" });
+  }
 };
 
 const register = async (req, res) => {
@@ -78,6 +91,11 @@ const register = async (req, res) => {
     await conn.beginTransaction();
     const { name, email, password } = req.body;
     if (!name || !email || !password) return res.status(400).json({ message: "All fields are required" });
+
+    if (password.length < 6) return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (!/[A-Z]/.test(password)) return res.status(400).json({ message: "Password must contain an uppercase letter" });
+    if (!/[a-z]/.test(password)) return res.status(400).json({ message: "Password must contain a lowercase letter" });
+    if (!/[0-9]/.test(password)) return res.status(400).json({ message: "Password must contain a number" });
 
     const [[existing]] = await conn.query("SELECT id FROM users WHERE email = ?", [email]);
     if (existing) return res.status(400).json({ message: "Email already registered" });
@@ -99,6 +117,9 @@ const register = async (req, res) => {
     await conn.query("INSERT INTO user_profiles (user_id) VALUES (?)", [userId]);
 
     await conn.commit();
+
+    await logActivity(userId, `New user "${name}" registered (${email})`);
+
     res.status(201).json({ message: "Registration successful" });
   } catch (err) {
     await conn.rollback();
@@ -130,7 +151,13 @@ const me = async (req, res) => {
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword, confirmPassword } = req.body;
+    if (!currentPassword) return res.status(400).json({ message: "Current password is required" });
+    if (!newPassword) return res.status(400).json({ message: "New password is required" });
     if (newPassword !== confirmPassword) return res.status(400).json({ message: "New passwords do not match" });
+    if (newPassword.length < 6) return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (!/[A-Z]/.test(newPassword)) return res.status(400).json({ message: "Password must contain an uppercase letter" });
+    if (!/[a-z]/.test(newPassword)) return res.status(400).json({ message: "Password must contain a lowercase letter" });
+    if (!/[0-9]/.test(newPassword)) return res.status(400).json({ message: "Password must contain a number" });
 
     const [[user]] = await db.query("SELECT id, password FROM users WHERE id = ?", [req.user.id]);
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -221,6 +248,9 @@ const resetPassword = async (req, res) => {
     if (!password) return res.status(400).json({ message: "New password is required" });
     if (password !== confirmPassword) return res.status(400).json({ message: "Passwords do not match" });
     if (password.length < 6) return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (!/[A-Z]/.test(password)) return res.status(400).json({ message: "Password must contain an uppercase letter" });
+    if (!/[a-z]/.test(password)) return res.status(400).json({ message: "Password must contain a lowercase letter" });
+    if (!/[0-9]/.test(password)) return res.status(400).json({ message: "Password must contain a number" });
     
     const decoded = jwt.decode(resetToken);
     if (!decoded?.id) return res.status(401).json({ message: "Invalid reset token" });
@@ -276,11 +306,8 @@ const googleAuth = async (req, res) => {
       );
       const userId = insertResult.insertId;
 
-      // Assign default role
-      const [[defaultRole]] = await conn.query("SELECT id FROM roles WHERE LOWER(name) IN ('staff', 'manager') LIMIT 1");
-      if (defaultRole) {
-        await conn.query("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", [userId, defaultRole.id]);
-      }
+      // Assign default role (role_id 4)
+      await conn.query("INSERT INTO user_roles (user_id, role_id) VALUES (?, 4)", [userId]);
       
       await conn.query("INSERT INTO user_profiles (user_id) VALUES (?)", [userId]);
 
@@ -311,6 +338,8 @@ const googleAuth = async (req, res) => {
     const userResponse = { ...finalUser, roles };
     delete userResponse.password;
 
+    await logActivity(finalUser.id, `User "${finalUser.name}" logged in via Google (${primaryRole})`);
+
     res.json({ message: "Google Login successful", token, user: userResponse, permissions });
   } catch (err) {
     await conn.rollback();
@@ -320,4 +349,6 @@ const googleAuth = async (req, res) => {
   }
 };
 
-module.exports = { login, me, register, changePassword, forgotPassword, verifyOtp, resetPassword, googleAuth, getUserPermissions };
+module.exports = { login, me, register, changePassword, forgotPassword, verifyOtp, resetPassword, googleAuth, getUserPermissions, logout };
+
+

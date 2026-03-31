@@ -16,6 +16,7 @@ const notificationRoutes = require("./src/routes/notification.route");
 const trackingRoutes    = require("./src/routes/tracking.route");
 const roleRoutes        = require("./src/routes/role.route");
 const permissionRoutes  = require("./src/routes/permission.route");
+const activityLogsRoutes = require("./src/routes/activity_logs.route");
 
 const app = express();
 const PORT = 3000;
@@ -43,6 +44,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/trackings',     trackingRoutes);
 app.use('/api/roles',         roleRoutes);
 app.use('/api/permissions',   permissionRoutes);
+app.use('/api/activity-logs', activityLogsRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
