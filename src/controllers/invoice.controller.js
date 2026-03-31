@@ -6,11 +6,14 @@ const getAll = async (req, res) => {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
     let query = `
       SELECT i.*, 
-             u.name as tenant_name, r.room_number, b.name as building_name
+             u.name as tenant_name, r.room_number, b.name as building_name,
+             p.id as payment_id, p.method as payment_method, p.payment_date,
+             (SELECT image_url FROM payment_slips WHERE payment_id = p.id LIMIT 1) as slip_url
       FROM invoices i
       JOIN users u ON i.tenant_id = u.id
       JOIN rooms r ON i.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
+      LEFT JOIN payments p ON p.invoice_id = i.id
     `;
     const params = [];
 

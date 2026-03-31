@@ -75,6 +75,9 @@ const create = async (req, res) => {
       [room_id, finalUserId, isTenant ? (req.user.name || null) : (guest_name || null), isTenant ? (req.user.email || null) : (guest_email || null), guest_phone || null, check_in_date, check_out_date, total_price || 0, guests || 1]
     );
 
+    // Mark room as booked
+    await db.query("UPDATE rooms SET status = 'booked' WHERE id = ?", [room_id]);
+
     // Initial Tracking Log
     await db.query(
       "INSERT INTO trackings (booking_id, status, notes) VALUES (?, 'Booking Received', 'Your booking request has been submitted and is under review.')",
@@ -138,12 +141,15 @@ const updateStatus = async (req, res) => {
 
         await db.query("UPDATE bookings SET status = ? WHERE id = ?", [status, req.params.id]);
 
+        const [[booking]] = await db.query("SELECT user_id, room_id FROM bookings WHERE id = ?", [req.params.id]);
+
         // Add Tracking Log
         let notes = `Booking status has been updated to ${status}.`;
         if (status === 'confirmed') notes = "Your booking has been confirmed! Please proceed with the payment.";
-        if (status === 'cancelled') notes = "This booking request has been cancelled.";
-        if (status === 'checked_in') notes = "Welcome! You have successfully checked in.";
-        
+        if (status === 'cancelled' || status === 'rejected') {
+          notes = status === 'cancelled' ? "This booking request has been cancelled." : "This booking request has been rejected.";
+          if (booking?.room_id) await db.query("UPDATE rooms SET status = 'available' WHERE id = ?", [booking.room_id]);
+        }
         if (status === 'checked_in') {
           // Auto-create tenancy from booking
           const [[bk]] = await db.query(
@@ -172,7 +178,6 @@ const updateStatus = async (req, res) => {
           [req.params.id, status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' '), notes]
         );
 
-        const [[booking]] = await db.query("SELECT user_id, room_id FROM bookings WHERE id = ?", [req.params.id]);
         await notifyAction(req, 'status_change', 'Booking', { id: req.params.id, status, targetUserId: booking?.user_id });
 
         res.json({ message: "Booking status updated" });
@@ -183,14 +188,26 @@ const remove = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
 
-    if (isTenant) {
-      const [[booking]] = await db.query("SELECT user_id FROM bookings WHERE id = ?", [req.params.id]);
-      if (!booking || booking.user_id !== req.user.id) {
-        return res.status(403).json({ message: "Forbidden. You can only delete your own bookings." });
-      }
+    const [[booking]] = await db.query("SELECT user_id, room_id FROM bookings WHERE id = ?", [req.params.id]);
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
+
+    if (isTenant && booking.user_id !== req.user.id) {
+      return res.status(403).json({ message: "Forbidden. You can only delete your own bookings." });
     }
 
     await db.query("DELETE FROM bookings WHERE id = ?", [req.params.id]);
+
+    if (booking.room_id) {
+      // Check if room has other active bookings
+      const [[otherBookings]] = await db.query(
+        "SELECT COUNT(*) as count FROM bookings WHERE room_id = ? AND status NOT IN ('cancelled', 'rejected')",
+        [booking.room_id]
+      );
+      if (otherBookings.count === 0) {
+        await db.query("UPDATE rooms SET status = 'available' WHERE id = ?", [booking.room_id]);
+      }
+    }
+
     res.json({ message: "Booking deleted" });
   } catch (err) { logError("booking.remove", err.message, res); }
 };

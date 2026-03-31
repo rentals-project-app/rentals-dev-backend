@@ -25,6 +25,19 @@ const getSummary = async (req, res) => {
       const [tenants] = await db.query("SELECT COUNT(*) as total FROM tenancies WHERE status = 'Active'");
       const [maint] = await db.query("SELECT COUNT(*) as total FROM maintenance_requests WHERE status IN ('pending', 'in_progress')");
 
+      // Monthly revenue for the last 12 months
+      const [monthlyRevenue] = await db.query(`
+        SELECT 
+          MONTH(payment_date) as month,
+          YEAR(payment_date) as year,
+          SUM(amount) as total
+        FROM payments
+        WHERE status = 'paid' 
+          AND payment_date >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+        GROUP BY YEAR(payment_date), MONTH(payment_date)
+        ORDER BY year, month
+      `);
+
       res.json({
         revenue: rev[0].total || 0,
         occupancy: {
@@ -33,7 +46,8 @@ const getSummary = async (req, res) => {
           rate: rooms[0].total > 0 ? (rooms[0].occupied / rooms[0].total * 100).toFixed(1) : 0
         },
         activeTenants: tenants[0].total,
-        pendingIssues: maint[0].total
+        pendingIssues: maint[0].total,
+        monthly_revenue: monthlyRevenue
       });
     }
   } catch (err) { logError("stats.getSummary", err.message, res); }
