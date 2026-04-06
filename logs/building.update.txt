@@ -1,0 +1,8 @@
+[02/04/26 14:34:30]Unknown column 'status' in 'field list'
+
+[02/04/26 14:34:31]Unknown column 'status' in 'field list'
+
+[02/04/26 14:34:31]Unknown column 'status' in 'field list'
+
+[02/04/26 14:34:32]Unknown column 'status' in 'field list'
+

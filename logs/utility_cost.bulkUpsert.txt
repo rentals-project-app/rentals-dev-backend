@@ -1,0 +1,4 @@
+[02/04/26 16:20:30]Table 'rental_management_system.utility_costs' doesn't exist
+
+[02/04/26 16:38:09]Table 'rental_management_system.utility_costs' doesn't exist
+

@@ -1,7 +1,8 @@
-require("dotenv").config();
+require("dotenv").config({ path: __dirname + "/.env" });
 const express = require("express");
 const cors = require("cors");
 const userRoutes        = require("./src/routes/user.route");
+const ownerRoutes       = require("./src/routes/owner.route");
 const userProfileRoutes = require("./src/routes/user_profile.route");
 const authRoutes        = require("./src/routes/auth.route");
 const buildingRoutes    = require("./src/routes/building.route");
@@ -17,6 +18,10 @@ const trackingRoutes    = require("./src/routes/tracking.route");
 const roleRoutes        = require("./src/routes/role.route");
 const permissionRoutes  = require("./src/routes/permission.route");
 const activityLogsRoutes = require("./src/routes/activity_logs.route");
+const favoriteRoutes     = require("./src/routes/favorite.route");
+const utilityRoutes      = require("./src/routes/utility.route");
+const telegramRoutes     = require("./src/routes/telegram");
+const telegramNotifyRoutes = require("./src/routes/telegram-notify");
 
 const app = express();
 const PORT = 3000;
@@ -30,6 +35,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/users",        userRoutes);
+app.use("/api/owners",       ownerRoutes);
 app.use("/api/user-profiles", userProfileRoutes);
 app.use("/api/auth",          authRoutes);
 app.use("/api/buildings",     buildingRoutes);
@@ -45,6 +51,10 @@ app.use('/api/trackings',     trackingRoutes);
 app.use('/api/roles',         roleRoutes);
 app.use('/api/permissions',   permissionRoutes);
 app.use('/api/activity-logs', activityLogsRoutes);
+app.use('/api/favorites',     favoriteRoutes);
+app.use('/api/utilities', utilityRoutes);
+app.use('/api/telegram', telegramRoutes);
+app.use('/api/telegram', telegramNotifyRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

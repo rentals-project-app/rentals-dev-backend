@@ -1,13 +1,20 @@
 const db = require("../config/db");
-const { logError, createNotification, notifyAction } = require("../config/services");
+const { logError, notifyAction } = require("../config/services");
+const crypto = require("crypto");
+
+const generateBuildingQr = (id, name) => {
+  const hash = crypto.createHash('md5').update(`BLD-${id}-${name}-${Date.now()}`).digest('hex').substring(0, 8).toUpperCase();
+  return `BLD-${id}-${hash}`;
+};
 
 const getAll = async (req, res) => {
   try {
     const [list] = await db.query(`
-      SELECT b.*, u.name as manager_name,
+      SELECT b.*, u.name as manager_name, o.contact_name as owner_name, o.company_name as owner_company,
       (SELECT COUNT(*) FROM rooms WHERE building_id = b.id) as total_rooms
       FROM buildings b
       LEFT JOIN users u ON b.manager_id = u.id
+      LEFT JOIN owners o ON b.owner_id = o.id
       ORDER BY b.id DESC
     `);
     res.json({ list });
@@ -23,29 +30,56 @@ const getById = async (req, res) => {
 
 const create = async (req, res) => {
   try {
-    const { name, address, manager_id } = req.body;
+    const { name, address, location, map_url, manager_id, owner_id, status } = req.body;
+    const image = req.file ? req.file.filename : null;
+
     if (!name) return res.status(400).json({ message: "Name is required" });
 
+    // Initial insert with temporary QR
+    const tempQr = `TEMP-BLD-${Date.now()}`;
     const [result] = await db.query(
-      "INSERT INTO buildings (name, address, manager_id) VALUES (?, ?, ?)",
-      [name, address, manager_id]
+      "INSERT INTO buildings (name, address, location, map_url, manager_id, owner_id, qr_code, status, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [name, address, location || null, map_url || null, manager_id || null, owner_id || null, tempQr, status || 'active', image]
     );
-    await notifyAction(req, 'create', 'Building', { id: result.insertId, name });
+    
+    const bldId = result.insertId;
+    const qr_code = generateBuildingQr(bldId, name);
+    
+    // Update with real QR
+    await db.query("UPDATE buildings SET qr_code = ? WHERE id = ?", [qr_code, bldId]);
+    
+    await notifyAction(req, 'create', 'Building', { id: bldId, name });
 
-    res.json({ message: "Building created", id: result.insertId });
+    res.json({ message: "Building created", id: bldId, qr_code });
   } catch (err) { logError("building.create", err.message, res); }
 };
 
+
 const update = async (req, res) => {
   try {
-    const { name, address, manager_id } = req.body;
-    await db.query(
-      "UPDATE buildings SET name=?, address=?, manager_id=? WHERE id=?",
-      [name, address, manager_id, req.params.id]
-    );
+    const { name, address, location, map_url, manager_id, owner_id, qr_code, status } = req.body;
+    const image = req.file ? req.file.filename : null;
+    
+    // Ensure qr_code exists, if not generate one (for legacy data)
+    let finalQr = qr_code;
+    if (!finalQr) {
+      finalQr = generateBuildingQr(req.params.id, name);
+    }
+
+    if (image) {
+      await db.query(
+        "UPDATE buildings SET name=?, address=?, location=?, map_url=?, manager_id=?, owner_id=?, qr_code=?, status=?, image=? WHERE id=?",
+        [name, address, location || null, map_url || null, manager_id || null, owner_id || null, finalQr, status, image, req.params.id]
+      );
+    } else {
+      await db.query(
+        "UPDATE buildings SET name=?, address=?, location=?, map_url=?, manager_id=?, owner_id=?, qr_code=?, status=? WHERE id=?",
+        [name, address, location || null, map_url || null, manager_id || null, owner_id || null, finalQr, status, req.params.id]
+      );
+    }
     await notifyAction(req, 'update', 'Building', { id: req.params.id, name });
 
-    res.json({ message: "Building updated" });
+    res.json({ message: "Building updated", qr_code: finalQr });
   } catch (err) { logError("building.update", err.message, res); }
 };
 

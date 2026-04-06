@@ -28,7 +28,7 @@ const getById = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
     let query = `
-      SELECT b.*, r.room_number, r.image, bu.name as building_name, bu.address as building_address
+      SELECT b.*, r.room_number, r.cover_image as image, bu.name as building_name, bu.address as building_address
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       LEFT JOIN buildings bu ON r.building_id = bu.id
@@ -215,7 +215,7 @@ const remove = async (req, res) => {
 const getUserBookings = async (req, res) => {
   try {
     const [items] = await db.query(`
-      SELECT b.*, r.room_number, r.image, bu.name as building_name
+      SELECT b.*, r.room_number, r.cover_image as image, bu.name as building_name
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       LEFT JOIN buildings bu ON r.building_id = bu.id
