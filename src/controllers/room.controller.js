@@ -2,6 +2,7 @@ const db = require("../config/db");
 const { logError, notifyAction } = require("../config/services");
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 require('dotenv').config();
 
 const IMAGE_DIR = process.env.IMAGE_PATH || 'C:/xampp/htdocs/rental_images';
@@ -13,6 +14,27 @@ const generateQrCode = (roomId, roomNumber) => {
 
 const getAll = async (req, res) => {
   try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    let params = [];
+    if (search) {
+      whereClause = "WHERE r.room_number LIKE ? OR b.name LIKE ?";
+      params = [`%${search}%`, `%${search}%`];
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`
+      SELECT COUNT(*) as total 
+      FROM rooms r
+      LEFT JOIN buildings b ON r.building_id = b.id
+      ${whereClause}
+    `, params);
+
+    // Get Paginated List
     const [list] = await db.query(`
       SELECT r.*, b.name as building_name, b.qr_code as building_qr_code,
              b.location, b.map_url,
@@ -20,14 +42,26 @@ const getAll = async (req, res) => {
       FROM rooms r
       LEFT JOIN buildings b ON r.building_id = b.id
       LEFT JOIN owners o ON b.owner_id = o.id
+      ${whereClause}
       ORDER BY r.id DESC
-    `);
-    res.json({ list });
+      LIMIT ? OFFSET ?
+    `, [...params, limit, offset]);
+
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("room.getAll", err.message, res); }
 };
 
 const getById = async (req, res) => {
   try {
+    // Increment view count
+    await db.query("UPDATE rooms SET view_count = view_count + 1 WHERE id = ?", [req.params.id]);
+
     const [[item]] = await db.query(`
       SELECT r.*, b.name as building_name, b.address as building_address,
              b.location, b.map_url
@@ -57,7 +91,7 @@ const getById = async (req, res) => {
 
 const create = async (req, res) => {
   try {
-    const { building_id, room_number, status, rent_price, deposit, floor, type } = req.body;
+    const { building_id, room_number, name, status, rent_price, deposit, floor, type } = req.body;
     const files = req.files || [];
     const firstImage = files.length > 0 ? files[0].filename : null;
     
@@ -66,8 +100,8 @@ const create = async (req, res) => {
     const autoQr = generateQrCode(0, room_number);
 
     const [result] = await db.query(
-      "INSERT INTO rooms (building_id, room_number, status, rent_price, deposit, floor, type, cover_image, qr_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [building_id, room_number, status || 'available', rent_price || 0, deposit || 0, floor || null, type || 'small', firstImage, autoQr]
+      "INSERT INTO rooms (building_id, room_number, name, status, rent_price, deposit, floor, type, cover_image, qr_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [building_id, room_number, name || null, status || 'available', rent_price || 0, deposit || 0, floor || null, type || 'small', firstImage, autoQr]
     );
 
     const roomId = result.insertId;
@@ -89,14 +123,14 @@ const create = async (req, res) => {
 
 const update = async (req, res) => {
   try {
-    const { building_id, room_number, status, rent_price, deposit, floor, type } = req.body;
+    const { building_id, room_number, name, status, rent_price, deposit, floor, type } = req.body;
     const files = req.files || [];
     const qrCode = generateQrCode(req.params.id, room_number);
     
     // Update basic room info
     await db.query(
-      "UPDATE rooms SET building_id=?, room_number=?, status=?, rent_price=?, deposit=?, floor=?, type=?, qr_code=? WHERE id=?",
-      [building_id, room_number, status, rent_price, deposit || 0, floor || null, type || 'small', qrCode, req.params.id]
+      "UPDATE rooms SET building_id=?, room_number=?, name=?, status=?, rent_price=?, deposit=?, floor=?, type=?, qr_code=? WHERE id=?",
+      [building_id, room_number, name || null, status, rent_price, deposit || 0, floor || null, type || 'small', qrCode, req.params.id]
     );
 
     // If new images are uploaded, add them to room_images

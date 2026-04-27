@@ -6,6 +6,35 @@ const fs = require("fs");
 const getAll = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = isTenant ? " WHERE p.tenant_id = ?" : " WHERE 1=1";
+    let params = isTenant ? [req.user.id] : [];
+
+    if (search) {
+      const searchPattern = `%${search}%`;
+      whereClause += " AND (u.name LIKE ? OR r.room_number LIKE ? OR b.name LIKE ?)";
+      params.push(searchPattern, searchPattern, searchPattern);
+    }
+
+    // Get Total Count and Stats
+    const [[summary]] = await db.query(`
+      SELECT 
+        COUNT(*) as total,
+        SUM(amount) as gross_revenue,
+        SUM(CASE WHEN payment_date = CURDATE() THEN amount ELSE 0 END) as today_inflow,
+        SUM(CASE WHEN payment_date = CURDATE() THEN 1 ELSE 0 END) as today_count
+      FROM payments p 
+      JOIN users u ON p.tenant_id = u.id
+      JOIN rooms r ON p.room_id = r.id
+      JOIN buildings b ON r.building_id = b.id
+      ${whereClause}
+    `, params);
+
+    // Get Paginated List
     let query = `
       SELECT p.*, 
              u.name as tenant_name, r.room_number, b.name as building_name,
@@ -14,18 +43,22 @@ const getAll = async (req, res) => {
       JOIN users u ON p.tenant_id = u.id
       JOIN rooms r ON p.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
+      ${whereClause}
+      ORDER BY p.id DESC
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
+    const [list] = await db.query(query, [...params, limit, offset]);
 
-    if (isTenant) {
-      query += " WHERE p.tenant_id = ?";
-      params.push(req.user.id);
-    }
-
-    query += " ORDER BY p.id DESC";
-
-    const [list] = await db.query(query, params);
-    res.json({ list });
+    res.json({ 
+      list, 
+      total: summary.total || 0, 
+      gross_revenue: summary.gross_revenue || 0,
+      today_inflow: summary.today_inflow || 0,
+      today_count: summary.today_count || 0,
+      page,  
+      limit, 
+      totalPages: Math.ceil((summary.total || 0) / limit) 
+    });
   } catch (err) { logError("payment.getAll", err.message, res); }
 };
 
@@ -91,6 +124,22 @@ const create = async (req, res) => {
     }
 
     await connection.commit();
+
+    // Get details for notification (outside transaction is fine)
+    try {
+      const [[details]] = await db.query(`
+        SELECT p.*, u.name as tenant_name, r.room_number, b.name as building_name
+        FROM payments p
+        JOIN users u ON p.tenant_id = u.id
+        JOIN rooms r ON p.room_id = r.id
+        JOIN buildings b ON r.building_id = b.id
+        WHERE p.id = ?
+      `, [paymentId]);
+
+      const { notifyAction } = require("../config/services");
+      await notifyAction(req, 'create', 'Payment', { ...details, targetUserId: finalTenantId });
+    } catch (e) { console.error("Payment notification error:", e); }
+
     res.json({ message: "Payment processed", id: paymentId });
   } catch (err) {
     await connection.rollback();

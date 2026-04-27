@@ -4,23 +4,40 @@ const { logError, createNotification, notifyAction } = require("../config/servic
 const getAll = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    const params = [];
+
+    if (isTenant) {
+      whereClause = " WHERE b.user_id = ?";
+      params.push(req.user.id);
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM bookings b ${whereClause}`, params);
+
+    // Get Paginated List
     let query = `
       SELECT b.*, r.room_number as room, u.name as user_name
       FROM bookings b
       LEFT JOIN rooms r ON b.room_id = r.id
       LEFT JOIN users u ON b.user_id = u.id
+      ${whereClause}
+      ORDER BY b.id DESC
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
+    const [list] = await db.query(query, [...params, limit, offset]);
 
-    if (isTenant) {
-      query += " WHERE b.user_id = ?";
-      params.push(req.user.id);
-    }
-
-    query += " ORDER BY b.id DESC";
-
-    const [list] = await db.query(query, params);
-    res.json({ list });
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("booking.getAll", err.message, res); }
 };
 
@@ -84,7 +101,19 @@ const create = async (req, res) => {
       [result.insertId]
     );
 
-    await notifyAction(req, 'create', 'Booking', { id: result.insertId, name: isTenant ? req.user.name : (guest_name || `User ${finalUserId}`), targetUserId: finalUserId });
+    // Get full booking details for the "Perfect" notification
+    const [[details]] = await db.query(`
+      SELECT b.*, r.room_number, r.rent_price, bu.name as building_name
+      FROM bookings b
+      JOIN rooms r ON b.room_id = r.id
+      JOIN buildings bu ON r.building_id = bu.id
+      WHERE b.id = ?
+    `, [result.insertId]);
+
+    await notifyAction(req, 'create', 'Booking', { 
+      ...details,
+      targetUserId: finalUserId 
+    });
 
     res.json({ message: "Booking created", id: result.insertId });
   } catch (err) { logError("booking.create", err.message, res); }
@@ -178,7 +207,14 @@ const updateStatus = async (req, res) => {
           [req.params.id, status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' '), notes]
         );
 
-        await notifyAction(req, 'status_change', 'Booking', { id: req.params.id, status, targetUserId: booking?.user_id });
+        const [[roomInfo]] = await db.query("SELECT room_number FROM rooms WHERE id = ?", [booking?.room_id]);
+
+        await notifyAction(req, 'status_change', 'Booking', { 
+          id: req.params.id, 
+          status, 
+          room_number: roomInfo?.room_number,
+          targetUserId: booking?.user_id 
+        });
 
         res.json({ message: "Booking status updated" });
     } catch (err) { logError("booking.updateStatus", err.message, res); }

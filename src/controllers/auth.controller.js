@@ -19,14 +19,7 @@ const getUserPermissions = async (userId) => {
   const roles = roleRows.map(r => r.name);
   const roleIds = roleRows.map(r => r.id);
 
-  // Admin gets all permissions automatically
-  const isAdmin = roles.some(r => r.toLowerCase() === 'admin');
-
-  let permissions = [];
-  if (isAdmin) {
-    const [allPerms] = await db.query("SELECT id, name, group_name, web_route_key, is_menu_web FROM permissions");
-    permissions = allPerms;
-  } else if (roleIds.length > 0) {
+  if (roleIds.length > 0) {
     const [perms] = await db.query(`
       SELECT DISTINCT p.id, p.name, p.group_name, p.web_route_key, p.is_menu_web
       FROM role_permissions rp

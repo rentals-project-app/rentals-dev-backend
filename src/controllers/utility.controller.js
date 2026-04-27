@@ -18,7 +18,12 @@ const updateRates = async (req, res) => {
       return res.status(400).json({ message: "rates array required" });
     }
     for (const r of rates) {
-      await db.query("UPDATE utility_rates SET price_per_unit = ? WHERE type = ?", [r.price_per_unit, r.type]);
+      const [existing] = await db.query("SELECT id FROM utility_rates WHERE type = ?", [r.type]);
+      if (existing.length > 0) {
+        await db.query("UPDATE utility_rates SET price_per_unit = ? WHERE type = ?", [r.price_per_unit, r.type]);
+      } else {
+        await db.query("INSERT INTO utility_rates (type, price_per_unit) VALUES (?, ?)", [r.type, r.price_per_unit]);
+      }
     }
     res.json({ message: "Rates updated" });
   } catch (err) {
@@ -31,7 +36,7 @@ const getAll = async (req, res) => {
   try {
     const { month, year } = req.query;
     let query = `
-      SELECT u.*, r.room_number, b.name as building_name
+      SELECT u.*, r.room_number, r.name as room_custom_name, b.name as building_name
       FROM utilities u
       JOIN rooms r ON u.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
@@ -102,6 +107,16 @@ const bulkUpsert = async (req, res) => {
             [room_id, month, year, water_previous||0, water_current||0,
              electricity_previous||0, electricity_current||0, waterTotal, elecTotal, totalAmount]
           );
+        }
+
+        if (req.query.update_invoices === 'true') {
+           await connection.query(
+             `UPDATE invoices 
+              SET utility_amount = ?,
+                  total_amount = rent_amount + ?
+              WHERE room_id = ? AND month = ? AND year = ?`,
+             [totalAmount, totalAmount, room_id, month, year]
+           );
         }
       }
 

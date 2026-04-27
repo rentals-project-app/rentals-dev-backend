@@ -11,8 +11,28 @@ const selectQuery = `
 
 const getAll = async (req, res) => {
   try {
-    const [list] = await db.query(`${selectQuery} ORDER BY u.id DESC`);
-    res.json({ list });
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    let params = [];
+    if (search) {
+      whereClause = "WHERE u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?";
+      params = [`%${search}%`, `%${search}%`, `%${search}%`];
+    }
+
+    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM users u ${whereClause}`, params);
+    const [list] = await db.query(`${selectQuery} ${whereClause} ORDER BY u.id DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
+
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("user.getAll", err.message, res); }
 };
 

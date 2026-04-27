@@ -4,6 +4,31 @@ const { logError, createNotification, notifyAction } = require("../config/servic
 const getAll = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = isTenant ? " WHERE t.tenant_id = ?" : "";
+    let params = isTenant ? [req.user.id] : [];
+
+    if (search) {
+      const searchPattern = `%${search}%`;
+      const searchClause = "(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR r.room_number LIKE ?)";
+      whereClause += whereClause ? ` AND ${searchClause}` : ` WHERE ${searchClause}`;
+      params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`
+      SELECT COUNT(*) as total 
+      FROM tenancies t 
+      JOIN users u ON t.tenant_id = u.id
+      JOIN rooms r ON t.room_id = r.id
+      ${whereClause}
+    `, params);
+
+    // Get Paginated List
     let query = `
       SELECT t.*, 
              u.name as tenant_name, u.email as tenant_email, u.phone as tenant_phone,
@@ -12,18 +37,19 @@ const getAll = async (req, res) => {
       JOIN users u ON t.tenant_id = u.id
       JOIN rooms r ON t.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
+      ${whereClause}
+      ORDER BY t.id DESC
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
+    const [list] = await db.query(query, [...params, limit, offset]);
 
-    if (isTenant) {
-      query += " WHERE t.tenant_id = ?";
-      params.push(req.user.id);
-    }
-
-    query += " ORDER BY t.id DESC";
-
-    const [list] = await db.query(query, params);
-    res.json({ list });
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("tenancy.getAll", err.message, res); }
 };
 

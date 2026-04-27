@@ -20,8 +20,11 @@ const permissionRoutes  = require("./src/routes/permission.route");
 const activityLogsRoutes = require("./src/routes/activity_logs.route");
 const favoriteRoutes     = require("./src/routes/favorite.route");
 const utilityRoutes      = require("./src/routes/utility.route");
+const utilityCostRoutes  = require("./src/routes/utility_cost.route");
 const telegramRoutes     = require("./src/routes/telegram");
 const telegramNotifyRoutes = require("./src/routes/telegram-notify");
+const reportRoutes       = require("./src/routes/report.route");
+const searchRoutes       = require("./src/routes/search.route");
 
 const app = express();
 const PORT = 3000;
@@ -53,8 +56,13 @@ app.use('/api/permissions',   permissionRoutes);
 app.use('/api/activity-logs', activityLogsRoutes);
 app.use('/api/favorites',     favoriteRoutes);
 app.use('/api/utilities', utilityRoutes);
+app.use('/api/utility-costs', utilityCostRoutes);
 app.use('/api/telegram', telegramRoutes);
-app.use('/api/telegram', telegramNotifyRoutes);
+app.use('/api/telegram-notify', telegramNotifyRoutes); // Fixed duplicate path
+app.use('/api/reports', reportRoutes);
+app.use('/api/search', searchRoutes);
+
+// Triggering Server Restart to apply new .env settings for Mail Service...
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

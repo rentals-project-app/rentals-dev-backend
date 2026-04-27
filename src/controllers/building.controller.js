@@ -9,15 +9,39 @@ const generateBuildingQr = (id, name) => {
 
 const getAll = async (req, res) => {
   try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    let params = [];
+    if (search) {
+      whereClause = "WHERE name LIKE ? OR address LIKE ?";
+      params = [`%${search}%`, `%${search}%`];
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM buildings ${whereClause}`, params);
+
     const [list] = await db.query(`
       SELECT b.*, u.name as manager_name, o.contact_name as owner_name, o.company_name as owner_company,
       (SELECT COUNT(*) FROM rooms WHERE building_id = b.id) as total_rooms
       FROM buildings b
       LEFT JOIN users u ON b.manager_id = u.id
       LEFT JOIN owners o ON b.owner_id = o.id
+      ${whereClause}
       ORDER BY b.id DESC
-    `);
-    res.json({ list });
+      LIMIT ? OFFSET ?
+    `, [...params, limit, offset]);
+    
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("building.getAll", err.message, res); }
 };
 

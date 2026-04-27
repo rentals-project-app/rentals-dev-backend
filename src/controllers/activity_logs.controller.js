@@ -4,22 +4,39 @@ const { logError } = require("../config/services");
 const getAll = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const offset = (page - 1) * limit;
+
+    let whereClause = "";
+    const params = [];
+
+    if (isTenant) {
+      whereClause = " WHERE al.user_id = ?";
+      params.push(req.user.id);
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`SELECT COUNT(*) as total FROM activity_logs al ${whereClause}`, params);
+
+    // Get Paginated List
     let query = `
       SELECT al.*, u.name as user_name, u.avatar_url
       FROM activity_logs al
       LEFT JOIN users u ON al.user_id = u.id
+      ${whereClause}
+      ORDER BY al.created_at DESC
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
+    const [list] = await db.query(query, [...params, limit, offset]);
 
-    if (isTenant) {
-      query += " WHERE al.user_id = ?";
-      params.push(req.user.id);
-    }
-
-    query += " ORDER BY al.created_at DESC LIMIT 200";
-
-    const [list] = await db.query(query, params);
-    res.json({ list });
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("activity_logs.getAll", err.message, res); }
 };
 

@@ -13,7 +13,8 @@ const initTransporter = async () => {
     });
     // Verify connection
     await transporter.verify();
-    console.log(`Email service configured: Gmail (${process.env.MAIL_USER})`);
+    const maskedEmail = process.env.MAIL_USER ? process.env.MAIL_USER.replace(/^(.{2}).*@/, '$1***@') : '***';
+    console.log(`Email service configured: Gmail (${maskedEmail})`);
   } catch (err) {
     console.warn("Gmail SMTP failed, falling back to Ethereal test email:", err.message);
     try {

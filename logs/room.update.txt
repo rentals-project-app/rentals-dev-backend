@@ -1,0 +1,10 @@
+[21/04/26 10:37:59]crypto.createHash is not a function
+
+[21/04/26 10:38:11]crypto.createHash is not a function
+
+[21/04/26 10:39:47]crypto.createHash is not a function
+
+[23/04/26 11:03:57]crypto.createHash is not a function
+
+[23/04/26 11:04:24]crypto.createHash is not a function
+

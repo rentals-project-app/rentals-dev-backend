@@ -23,20 +23,28 @@ try {
     
     console.log('✓ Telegram Bot connected and listening');
 
-    // Silently ignore 409 conflicts (normal when starting fresh)
+    // Improved error handling for transient network issues
+    const transientErrorCodes = ['ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'ECONNREFUSED'];
+
     bot.on('polling_error', (error) => {
       if (error.code === 'ETELEGRAM' && error.message.includes('409')) {
         // Ignore - normal on first startup, old sessions closing
         return;
       }
-      if (error.code !== 'ETELEGRAM') {
-        console.error('Telegram error:', error.message);
+      if (transientErrorCodes.includes(error.code)) {
+        console.warn(`⚠️  Telegram Polling Warning (${error.code}): Connection transiently lost. Reconnecting...`);
+        return;
       }
+      console.error('Telegram Polling Error:', error.message || error);
     });
 
-    // Handle generic errors silently
+    // Handle generic errors silently or as warnings if transient
     bot.on('error', (error) => {
-      // Silently ignore errors
+      if (transientErrorCodes.includes(error.code)) {
+        console.warn(`⚠️  Telegram General Warning (${error.code}): ${error.message}`);
+        return;
+      }
+      console.error('Telegram General Error:', error.message || error);
     });
 
     // Handle /start command

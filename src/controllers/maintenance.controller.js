@@ -4,6 +4,31 @@ const { logError } = require("../config/services");
 const getAll = async (req, res) => {
   try {
     const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+    const search = req.query.search || "";
+    const offset = (page - 1) * limit;
+
+    let whereClause = isTenant ? " WHERE m.tenant_id = ?" : " WHERE 1=1";
+    let params = isTenant ? [req.user.id] : [];
+
+    if (search) {
+      const searchPattern = `%${search}%`;
+      whereClause += " AND (m.title LIKE ? OR m.description LIKE ? OR u.name LIKE ? OR r.room_number LIKE ? OR b.name LIKE ?)";
+      params.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
+    }
+
+    // Get Total Count
+    const [[{ total }]] = await db.query(`
+      SELECT COUNT(*) as total 
+      FROM maintenance_requests m 
+      JOIN users u ON m.tenant_id = u.id
+      JOIN rooms r ON m.room_id = r.id
+      JOIN buildings b ON r.building_id = b.id
+      ${whereClause}
+    `, params);
+
+    // Get Paginated List
     let query = `
       SELECT m.*, m.description as issue_description,
              r.room_number, b.name as building_name,
@@ -12,18 +37,19 @@ const getAll = async (req, res) => {
       JOIN rooms r ON m.room_id = r.id
       JOIN buildings b ON r.building_id = b.id
       JOIN users u ON m.tenant_id = u.id
+      ${whereClause}
+      ORDER BY m.id DESC
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
+    const [list] = await db.query(query, [...params, limit, offset]);
 
-    if (isTenant) {
-      query += " WHERE m.tenant_id = ?";
-      params.push(req.user.id);
-    }
-
-    query += " ORDER BY m.id DESC";
-
-    const [list] = await db.query(query, params);
-    res.json({ list });
+    res.json({ 
+      list, 
+      total, 
+      page, 
+      limit, 
+      totalPages: Math.ceil(total / limit) 
+    });
   } catch (err) { logError("maintenance.getAll", err.message, res); }
 };
 
@@ -37,6 +63,22 @@ const create = async (req, res) => {
       "INSERT INTO maintenance_requests (room_id, tenant_id, title, description, priority, status) VALUES (?, ?, ?, ?, ?, 'pending')",
       [room_id, finalTenantId, title, description, priority]
     );
+
+    // Get details for rich notification
+    try {
+      const [[details]] = await db.query(`
+        SELECT m.*, r.room_number, bu.name as building_name, u.name as tenant_name
+        FROM maintenance_requests m
+        JOIN rooms r ON m.room_id = r.id
+        JOIN buildings bu ON r.building_id = bu.id
+        JOIN users u ON m.tenant_id = u.id
+        WHERE m.id = ?
+      `, [result.insertId]);
+
+      const { notifyAction } = require("../config/services");
+      await notifyAction(req, 'create', 'Maintenance', { ...details, targetUserId: finalTenantId });
+    } catch (e) { console.error("Maintenance notification error:", e); }
+
     res.json({ message: "Maintenance request created", id: result.insertId });
   } catch (err) { logError("maintenance.create", err.message, res); }
 };
