@@ -1,6 +1,19 @@
 const db = require("../config/db");
 const bcrypt = require("bcrypt");
+const Joi = require("joi");
 const { logError, createNotification, notifyAction } = require("../config/services");
+
+// Validation Schemas
+const userSchema = Joi.object({
+  name: Joi.string().min(2).max(50).required(),
+  email: Joi.string().email().required(),
+  password: Joi.string().min(6).allow(null, ""),
+  phone: Joi.string().max(20).allow(null, ""),
+  manager_id: Joi.number().integer().allow(null),
+  avatar_url: Joi.string().allow(null, ""),
+  status: Joi.string().valid('active', 'inactive', 'suspended').default('active'),
+  roles: Joi.array().items(Joi.number().integer()).allow(null)
+});
 
 const selectQuery = `
   SELECT u.id, u.name, u.email, u.phone, u.avatar_url, u.status, u.manager_id, u.created_at,
@@ -9,10 +22,10 @@ const selectQuery = `
   FROM users u LEFT JOIN user_profiles up ON u.id = up.user_id
 `;
 
-const getAll = async (req, res) => {
+const getAll = async (req, res, next) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 5;
+    const limit = parseInt(req.query.limit) || 10;
     const search = req.query.search || "";
     const offset = (page - 1) * limit;
 
@@ -33,90 +46,67 @@ const getAll = async (req, res) => {
       limit, 
       totalPages: Math.ceil(total / limit) 
     });
-  } catch (err) { logError("user.getAll", err.message, res); }
+  } catch (err) { next(err); }
 };
 
-const getById = async (req, res) => {
+const getById = async (req, res, next) => {
   try {
     const [list] = await db.query(`${selectQuery} WHERE u.id = ?`, [req.params.id]);
     res.json({ list });
-  } catch (err) { logError("user.getById", err.message, res); }
+  } catch (err) { next(err); }
 };
 
-const create = async (req, res) => {
+const create = async (req, res, next) => {
   try {
-    const { name, email, password, phone, manager_id, avatar_url, status = 'active' } = req.body;
-    if (!name || !email || !password) return res.status(400).json({ message: "Name, email, and password required" });
+    const { error, value } = userSchema.validate(req.body);
+    if (error) return res.status(400).json({ message: error.details[0].message });
 
-    const [[exists]] = await db.query("SELECT id FROM users WHERE email = ?", [email]);
+    const [[exists]] = await db.query("SELECT id FROM users WHERE email = ?", [value.email]);
     if (exists) return res.status(400).json({ message: "Email already exists" });
 
-    const hash = await bcrypt.hash(password, 10);
+    const hash = await bcrypt.hash(value.password || 'Rental@123', 10);
     const [result] = await db.query(
       "INSERT INTO users (name, email, password, phone, manager_id, avatar_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [name, email, hash, phone, manager_id, avatar_url, status]
+      [value.name, value.email, hash, value.phone, value.manager_id, value.avatar_url, value.status]
     );
     const userId = result.insertId;
 
     // Assign Roles
-    const { roles } = req.body;
-    if (roles && Array.isArray(roles) && roles.length > 0) {
-      const roleValues = roles.map(roleId => [userId, roleId]);
+    if (value.roles && value.roles.length > 0) {
+      const roleValues = value.roles.map(roleId => [userId, roleId]);
       await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [roleValues]);
     }
 
-    await notifyAction(req, 'create', 'User', { id: userId, name, email, targetUserId: userId });
+    await notifyAction(req, 'create', 'User', { id: userId, name: value.name, email: value.email, targetUserId: userId });
 
     res.json({ message: "User created successfully", id: userId });
-  } catch (err) { logError("user.create", err.message, res); }
+  } catch (err) { next(err); }
 };
 
-const update = async (req, res) => {
+const update = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { password } = req.body;
-    const isTenant = (req.user.role || '').toLowerCase().includes('tenant');
-
+    const isAdmin = req.user.roles?.some(r => ['admin', 'manager'].includes(r.toLowerCase()));
+    
     // Tenants can only update their own account
-    if (isTenant && String(req.user.id) !== String(id)) {
+    if (!isAdmin && String(req.user.id) !== String(id)) {
       return res.status(403).json({ message: "Forbidden. You can only update your own account." });
     }
 
-    const allowedFields = ['name', 'email', 'phone', 'manager_id', 'avatar_url', 'status'];
+    const { error, value } = userSchema.validate(req.body, { allowUnknown: true });
+    if (error) return res.status(400).json({ message: error.details[0].message });
 
-    // Tenants cannot change their own status or role
-    if (isTenant) {
-      const tenantAllowed = ['name', 'email', 'phone'];
-      const fields = {};
-      tenantAllowed.forEach(field => {
-        if (req.body.hasOwnProperty(field)) {
-          fields[field] = req.body[field];
-        }
-      });
-
-      if (password) {
-        fields.password = await bcrypt.hash(password, 10);
-      }
-
-      if (Object.keys(fields).length > 0) {
-        const keys = Object.keys(fields).map(k => `${k} = ?`).join(', ');
-        const values = [...Object.values(fields), id];
-        await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
-      }
-
-      return res.json({ message: "User updated successfully" });
-    }
-
-    // Admin/Manager full update
     const fields = {};
+    const allowedFields = isAdmin ? ['name', 'email', 'phone', 'manager_id', 'avatar_url', 'status'] : ['name', 'email', 'phone'];
+    
     allowedFields.forEach(field => {
-      if (req.body.hasOwnProperty(field)) {
-        fields[field] = req.body[field];
+      if (value.hasOwnProperty(field)) {
+        fields[field] = value[field];
       }
     });
 
-    if (password) {
-      fields.password = await bcrypt.hash(password, 10);
+    if (value.password) {
+      fields.password = await bcrypt.hash(value.password, 10);
     }
 
     if (Object.keys(fields).length > 0) {
@@ -125,23 +115,22 @@ const update = async (req, res) => {
       await db.query(`UPDATE users SET ${keys} WHERE id = ?`, values);
     }
 
-    // Update Roles
-    const { roles } = req.body;
-    if (roles && Array.isArray(roles)) {
+    // Roles update (Admin only)
+    if (isAdmin && value.roles) {
       await db.query("DELETE FROM user_roles WHERE user_id = ?", [id]);
-      if (roles.length > 0) {
-        const roleValues = roles.map(roleId => [id, roleId]);
+      if (value.roles.length > 0) {
+        const roleValues = value.roles.map(roleId => [id, roleId]);
         await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [roleValues]);
       }
     }
 
-    await notifyAction(req, 'update', 'User', { id, name: req.body.name, targetUserId: id });
+    await notifyAction(req, 'update', 'User', { id, name: value.name, targetUserId: id });
 
     res.json({ message: "User updated successfully" });
-  } catch (err) { logError("user.update", err.message, res); }
+  } catch (err) { next(err); }
 };
 
-const remove = async (req, res) => {
+const remove = async (req, res, next) => {
   try {
     const { id } = req.params;
     
@@ -167,14 +156,7 @@ const remove = async (req, res) => {
     await notifyAction(req, 'delete', 'User', { id });
 
     res.json({ message: "User deleted successfully" });
-  } catch (err) { 
-    if (err.code === 'ER_ROW_IS_REFERENCED_2') {
-      return res.status(400).json({ 
-        message: "Cannot delete user. This user has active records in other tables (e.g., tenancies or bookings). Please remove those records first." 
-      });
-    }
-    logError("user.remove", err.message, res); 
-  }
+  } catch (err) { next(err); }
 };
 
 module.exports = { getAll, getById, create, update, remove };

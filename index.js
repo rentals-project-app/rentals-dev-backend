@@ -1,6 +1,11 @@
 require("dotenv").config({ path: __dirname + "/.env" });
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const morgan = require("morgan");
+const cookieParser = require("cookie-parser");
+
 const userRoutes        = require("./src/routes/user.route");
 const ownerRoutes       = require("./src/routes/owner.route");
 const userProfileRoutes = require("./src/routes/user_profile.route");
@@ -29,9 +34,35 @@ const searchRoutes       = require("./src/routes/search.route");
 const app = express();
 const PORT = 3000;
 
-app.use(cors());
+// 1. CORS (Must be at the very top to handle preflights)
+const corsOptions = {
+  origin: process.env.FRONTEND_URL || process.env.CLIENT_URL || "http://localhost:5173",
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+};
+app.use(cors(corsOptions));
+
+// 2. Other Security Middleware
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: false, // Often disabled for pure APIs to avoid header overhead/conflicts
+}));
+app.use(morgan("dev"));
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// 3. Rate Limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1000, // Increased for development/HMR stability
+  message: "Too many requests from this IP, please try again after 15 minutes",
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use("/api/", limiter);
+
 
 app.get("/", (req, res) => {
   res.send("Hello Express Latest");
@@ -61,6 +92,24 @@ app.use('/api/telegram', telegramRoutes);
 app.use('/api/telegram-notify', telegramNotifyRoutes); // Fixed duplicate path
 app.use('/api/reports', reportRoutes);
 app.use('/api/search', searchRoutes);
+
+// Global Error Handler
+app.use((err, req, res, next) => {
+  console.error(`[Error] ${req.method} ${req.url}:`, err.stack);
+  
+  if (err.isJoi || err.name === 'ValidationError') {
+    return res.status(400).json({
+      message: "Validation Error",
+      details: err.details ? err.details.map(d => d.message) : [err.message]
+    });
+  }
+
+  const statusCode = err.status || 500;
+  res.status(statusCode).json({
+    message: err.message || "Internal Server Error",
+    stack: process.env.NODE_ENV === "production" ? null : err.stack
+  });
+});
 
 // Triggering Server Restart to apply new .env settings for Mail Service...
 
